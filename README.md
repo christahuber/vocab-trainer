@@ -18,7 +18,7 @@ Open the address in Safari, tap Share, then **Add to Home Screen**. Open the app
 | Database tables and access rules | `supabase/setup.sql` |
 | Function that asks Claude to complete a card | `supabase/functions/lookup-word/index.ts` |
 
-**Repeating words.** The first answer of a day decides when a word comes back. A right answer waits 1, 3, 7, 14, 30 and then 60 days. A wrong one returns later in the session and again the next day.
+**Repeating words.** A right answer waits 1, 3, 7, 14, 30 and then 60 days. A wrong one returns later in the session and again the next day, even if it was right earlier or later the same day.
 
 **One list.** The app shows all words together. The database and export files still group cards into decks, so that existing words keep working. The app ignores the groups and files new words under the oldest one.
 

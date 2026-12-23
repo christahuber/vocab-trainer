@@ -40,6 +40,14 @@ describe('repeat schedule', () => {
     r.push(review('2026-01-04', true));
     expect(scheduleFor(r)).toEqual({ streak: 1, due: '2026-01-05' });
   });
+  it('brings a word back the next day after any mistake, even if it was right before or after', () => {
+    const known = [review('2026-01-01', true), review('2026-01-02', true)]; // due 01-05
+    const day = (...answers: [string, boolean][]) =>
+      scheduleFor([...known, ...answers.map(([time, correct]) => review('2026-01-05', correct, time))]);
+    expect(day(['10:00', true]).due).toBe('2026-01-12');
+    expect(day(['10:00', false], ['10:05', true], ['20:00', true])).toEqual({ streak: 0, due: '2026-01-06' });
+    expect(day(['10:00', true], ['20:00', false], ['20:05', true])).toEqual({ streak: 0, due: '2026-01-06' });
+  });
   it('gives the same result whatever order two devices sync in', () => {
     const r = [review('2026-01-01', true), review('2026-01-02', false, '09:00'), review('2026-01-02', true, '18:00')];
     expect(scheduleFor([...r].reverse())).toEqual(scheduleFor(r));
