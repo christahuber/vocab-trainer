@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vocab trainer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Flashcards for learning Italian." />
+    <meta name="theme-color" content="#F6F2EA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171512" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Vocab" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/vocab-trainer/manifest.json" />
+    <link rel="icon" href="/vocab-trainer/icon-192.png" />
+    <link rel="apple-touch-icon" href="/vocab-trainer/apple-touch-icon.png" />
+    <style>
+      html, body { height: 100%; background: #F6F2EA; }
+      body { overflow: hidden; margin: 0; -webkit-text-size-adjust: 100%; }
+      #root { display: flex; height: 100%; flex: 1; }
+      :focus-visible { outline: 2px solid #1F5F4A; outline-offset: 2px; }
+      @media (prefers-color-scheme: dark) {
+        html, body { background: #171512; }
+        :focus-visible { outline-color: #8CCBB0; }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>Turn on JavaScript to use the vocab trainer.</noscript>
+    <div id="root"></div>
+    <script>
+      // The build adds sw.js, so the app opens and works without a connection.
+      // It's left out of local development, where it would hide code changes.
+      if ('serviceWorker' in navigator && location.port !== '8081') {
+        addEventListener('load', function () {
+          navigator.serviceWorker.register('/vocab-trainer/sw.js').then(function (registration) {
+            document.addEventListener('visibilitychange', function () {
+              if (document.visibilityState === 'visible') registration.update().catch(function () {});
+            });
+          }).catch(console.error);
+        });
+      }
+    </script>
+  </body>
+</html>
