@@ -1,12 +1,11 @@
 import type { CardContent, Direction } from './types';
 
-export type Verdict =
-  /** Right as typed. */
-  | { result: 'right'; expected: string }
-  /** Counts as right, but an accent or article was missing. */
-  | { result: 'close'; expected: string }
-  /** `german` is true when the German translation was typed instead. */
-  | { result: 'wrong'; expected: string; german: boolean };
+export interface Verdict {
+  /** "close" counts as right, but an accent or an Italian article was missing. */
+  result: 'right' | 'close' | 'wrong';
+  /** The correct form of what was typed, or every main answer if it was wrong. */
+  expected: string[];
+}
 
 type Language = 'it' | 'en' | 'de';
 
@@ -57,31 +56,49 @@ export function alternatives(text: string): string[] {
   return [...found];
 }
 
-function match(typed: string, answers: string[], language: Language): 'right' | 'close' | null {
-  const given = tidy(typed);
-  if (!given) return null;
-  const options = answers.flatMap(alternatives);
-  if (options.includes(given)) return 'right';
+/** German typed without umlaut keys: "Tuer" for "Tür", "Strasse" for "Straße". */
+function spellOut(text: string): string {
+  return text.replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
+}
 
-  const givenArticle = article(given, language);
-  const givenBare = withoutAccents(withoutArticle(given, language));
-  for (const option of options) {
-    if (withoutAccents(withoutArticle(option, language)) !== givenBare) continue;
-    // Leaving the article out is fine. The wrong gender is not.
-    const typedGender = GENDER[givenArticle];
+function compare(given: string, option: string, language: Language): 'right' | 'close' | null {
+  if (given === option) return 'right';
+  let typed = withoutArticle(given, language);
+  let real = withoutArticle(option, language);
+  if (language === 'it') {
+    // The article shows the gender, so it's worth learning: leaving it out is
+    // pointed out, and the wrong gender is wrong.
+    const typedGender = GENDER[article(given, language)];
     const realGender = GENDER[article(option, language)];
-    if (language === 'it' && typedGender && realGender && typedGender !== realGender) continue;
-    return 'close';
+    if (typedGender && realGender && typedGender !== realGender) return null;
+  } else {
+    // English and German are the known side, so their articles don't matter.
+    if (typed === real) return 'right';
+    if (language === 'de') {
+      if (spellOut(typed) === spellOut(real)) return 'right';
+      typed = typed.replace(/ß/g, 'ss');
+      real = real.replace(/ß/g, 'ss');
+    }
   }
-  return null;
+  return withoutAccents(typed) === withoutAccents(real) ? 'close' : null;
 }
 
 export function checkAnswer(typed: string, card: CardContent, direction: Direction): Verdict {
-  const toItalian = direction === 'en-it';
-  const expected = toItalian ? card.italian : card.english;
-  const accepted = toItalian ? card.accepted_italian : card.accepted_english;
-  const result = match(typed, [expected, ...accepted], toItalian ? 'it' : 'en');
-  if (result) return { result, expected };
-  const german = !toItalian && match(typed, [card.german], 'de') !== null;
-  return { result: 'wrong', expected, german };
+  const answers: [string, Language][] = direction === 'en-it'
+    ? [card.italian, ...card.accepted_italian].map((text) => [text, 'it'])
+    : [...[card.english, ...card.accepted_english].map((text): [string, Language] => [text, 'en']), [card.german, 'de']];
+  const given = tidy(typed);
+  let close: string | null = null;
+  if (given) {
+    for (const [answer, language] of answers) {
+      for (const option of alternatives(answer)) {
+        const result = compare(given, option, language);
+        if (result === 'right') return { result, expected: [answer] };
+        if (result === 'close') close ??= answer;
+      }
+    }
+  }
+  if (close !== null) return { result: 'close', expected: [close] };
+  const main = direction === 'en-it' ? [card.italian] : [card.english, card.german];
+  return { result: 'wrong', expected: main.filter(Boolean) };
 }

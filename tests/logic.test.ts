@@ -40,6 +40,14 @@ describe('repeat schedule', () => {
     r.push(review('2026-01-04', true));
     expect(scheduleFor(r)).toEqual({ streak: 1, due: '2026-01-05' });
   });
+  it('brings a word back the next day after any mistake, even if it was right before or after', () => {
+    const known = [review('2026-01-01', true), review('2026-01-02', true)]; // due 01-05
+    const day = (...answers: [string, boolean][]) =>
+      scheduleFor([...known, ...answers.map(([time, correct]) => review('2026-01-05', correct, time))]);
+    expect(day(['10:00', true]).due).toBe('2026-01-12');
+    expect(day(['10:00', false], ['10:05', true], ['20:00', true])).toEqual({ streak: 0, due: '2026-01-06' });
+    expect(day(['10:00', true], ['20:00', false], ['20:05', true])).toEqual({ streak: 0, due: '2026-01-06' });
+  });
   it('gives the same result whatever order two devices sync in', () => {
     const r = [review('2026-01-01', true), review('2026-01-02', false, '09:00'), review('2026-01-02', true, '18:00')];
     expect(scheduleFor([...r].reverse())).toEqual(scheduleFor(r));
@@ -65,15 +73,13 @@ describe('checking typed answers', () => {
     expect(it_('  IL  Cane. ')).toBe('right');
     expect(en('The Dog').result).toBe('right');
   });
-  it('counts a missing article or accent as right, and says so', () => {
+  it('counts a missing Italian article or accent as right, and says so', () => {
     expect(it_('cane')).toBe('close');
     expect(it_('citta', { italian: 'la città' })).toBe('close');
     expect(it_("la citta'", { italian: 'la città' })).toBe('close');
     expect(it_('perche', { italian: 'perché' })).toBe('close');
     expect(it_('amica', { italian: "l'amica" })).toBe('close');
     expect(it_('l’amica', { italian: "l'amica" })).toBe('right');
-    expect(en('dog').result).toBe('close');
-    expect(en('go', { english: 'to go' }).result).toBe('close');
   });
   it('marks the wrong gender, another word and nothing at all as wrong', () => {
     expect(it_('la cane')).toBe('wrong');
@@ -83,13 +89,27 @@ describe('checking typed answers', () => {
     expect(it_('il')).toBe('wrong');
   });
   it('accepts other listed answers and alternatives', () => {
-    expect(en('hound', { accepted_english: ['the hound'] }).result).toBe('close');
+    expect(en('hound', { accepted_english: ['the hound'] }).result).toBe('right');
     expect(en('to walk', { english: 'to go / to walk' }).result).toBe('right');
     expect(en('to walk', { english: 'to walk (on foot)' }).result).toBe('right');
   });
-  it('checks against English only, but notices German', () => {
-    expect(en('der Hund')).toMatchObject({ result: 'wrong', german: true });
-    expect(en('cat')).toMatchObject({ result: 'wrong', german: false });
+  it('accepts English and German, with or without the article', () => {
+    for (const typed of ['the dog', 'dog', 'a dog', 'der Hund', 'Hund', 'hund', 'ein Hund']) expect(en(typed).result, typed).toBe('right');
+    expect(en('go', { english: 'to go', german: 'gehen' }).result).toBe('right');
+    expect(en('gehen', { english: 'to go', german: 'gehen' }).result).toBe('right');
+    expect(en('cat')).toEqual({ result: 'wrong', expected: ['the dog', 'der Hund'] });
+    expect(en('the').result).toBe('wrong');
+    expect(en('der').result).toBe('wrong');
+    expect(en('', { german: '' })).toEqual({ result: 'wrong', expected: ['the dog'] });
+    expect(it_('der Hund')).toBe('wrong');
+    expect(it_('the dog')).toBe('wrong');
+  });
+  it('accepts German typed without umlaut keys, and points out a missing umlaut', () => {
+    const door = { english: 'the door', german: 'die Tür' };
+    expect(en('Tuer', door).result).toBe('right');
+    expect(en('Tur', door)).toEqual({ result: 'close', expected: ['die Tür'] });
+    expect(en('Strasse', { english: 'the street', german: 'die Straße' }).result).toBe('right');
+    expect(en('Bank', { english: 'the bench', german: 'die Bank / die Sitzbank' }).result).toBe('right');
   });
 });
 

@@ -161,11 +161,11 @@ function Question({ id, card, item, left, onAnswer }: {
         <Face card={card} direction={item.direction} />
       </Panel>
       {phase !== 'shown' && (
-        <Field ref={input} label={phase === 'checked' ? 'You typed' : item.direction === 'en-it' ? 'Type it in Italian' : 'Type it in English'}
+        <Field ref={input} label={phase === 'checked' ? 'You typed' : item.direction === 'en-it' ? 'Type it in Italian' : 'Type it in English or German'}
           value={typed} onChangeText={(text) => { if (phase === 'ask') update({ typed: text }); }}
           onSubmitEditing={(event) => { if (!(event.nativeEvent as { repeat?: boolean }).repeat) submit(); }}
           blurOnSubmit={false} enterKeyHint="go" autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="off"
-          lang={item.direction === 'en-it' ? 'it' : 'en'} />
+          lang={item.direction === 'en-it' ? 'it' : undefined} />
       )}
       {phase === 'ask' && (
         <Row>
@@ -219,8 +219,7 @@ function VerdictNote({ verdict, correct }: { verdict: Verdict; correct: boolean 
   return (
     <Panel tone={tone} style={{ gap: 4 }}>
       <T bold live color={c[tone]}>{title}</T>
-      {verdict.result !== 'right' ? <T>{`The correct form is "${verdict.expected}".`}</T> : null}
-      {verdict.result === 'wrong' && verdict.german && !correct ? <T small>That's the German. The app checks the English.</T> : null}
+      {verdict.result !== 'right' ? <T>{`The correct form is ${verdict.expected.map((form) => `"${form}"`).join(' or ')}.`}</T> : null}
     </Panel>
   );
 }

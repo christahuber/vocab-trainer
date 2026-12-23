@@ -1,6 +1,6 @@
 import type { Review } from './types';
 
-/** Days to wait after 1, 2, 3... first-try right answers in a row. */
+/** Days to wait after 1, 2, 3... right answers in a row. */
 export const INTERVALS = [1, 3, 7, 14, 30, 60] as const;
 
 export interface CardSchedule {
@@ -26,19 +26,16 @@ export function addDays(day: string, days: number): string {
 /**
  * Works out when a card is due from every answer ever given to it.
  *
- * Only the first answer of a day moves the schedule, so getting a word right
- * later in the same session doesn't cancel the mistake. Practising early can
- * reset a card, but can't push it further away.
+ * A mistake always brings the card back the next day. Right answers count only
+ * once the card is due, so getting it right later the same day doesn't cancel
+ * the mistake, and practising early can't push a card further away.
  */
 export function scheduleFor(reviews: readonly Review[]): CardSchedule {
   const ordered = [...reviews].sort(
     (a, b) => compare(a.reviewed_at, b.reviewed_at) || compare(a.id, b.id),
   );
   let state = NEW_CARD;
-  let lastDay = '';
   for (const review of ordered) {
-    if (review.local_day <= lastDay) continue;
-    lastDay = review.local_day;
     if (!review.correct) {
       state = { streak: 0, due: addDays(review.local_day, 1) };
     } else if (state.due === null || review.local_day >= state.due) {
