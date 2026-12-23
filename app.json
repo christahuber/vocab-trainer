@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Vocab trainer",
+    "slug": "vocab-trainer",
+    "scheme": "vocabtrainer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false,
+          "sitemap": false
+        }
+      ],
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "baseUrl": "/vocab-trainer"
+    }
+  }
+}
