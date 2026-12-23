@@ -12,6 +12,7 @@ import type { QueueItem } from '../lib/session';
 import type { Card, Direction, Mode } from '../lib/types';
 import { ConjugationTable } from '../ui/conjugation';
 import { Button, Field, goBack, Panel, Row, Screen, T } from '../ui/kit';
+import { MemoryAid } from '../ui/memory-aid';
 import { useColors } from '../ui/theme';
 import { useToday } from '../ui/use-today';
 
@@ -203,6 +204,7 @@ function Answer({ card, direction }: { card: Card; direction: Direction }) {
         </View>
       ) : null}
       {card.note ? <T small>{card.note}</T> : null}
+      <MemoryAid text={card.mnemonic} />
       {card.conjugation && <ConjugationTable conjugation={card.conjugation} />}
     </Panel>
   );

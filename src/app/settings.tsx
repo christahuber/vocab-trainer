@@ -6,6 +6,7 @@ import { localDay } from '../lib/schedule';
 import { planImport, toExport } from '../lib/transfer';
 import type { ImportPlan } from '../lib/transfer';
 import { Button, ConfirmButton, Heading, Panel, Row, Screen, T } from '../ui/kit';
+import { MemoryAidsPanel } from '../ui/memory-aids-panel';
 import { SyncNote } from '../ui/sync-note';
 import { useColors } from '../ui/theme';
 
@@ -66,6 +67,7 @@ export default function Settings() {
           </Row>
         </Panel>
       )}
+      <MemoryAidsPanel />
       <Heading>Sync</Heading>
       <SyncNote />
       <Button kind="soft" label="Sync now" onPress={() => void syncNow()} busy={status.sync === 'syncing'} />

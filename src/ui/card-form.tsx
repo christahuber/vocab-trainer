@@ -27,6 +27,7 @@ export function CardForm({ value, onChange }: { value: CardContent; onChange: (v
       <Field label="Also accept in English" value={alsoEnglish} autoCapitalize="none" autoCorrect={false} lang="en"
         onChangeText={(text) => { setAlsoEnglish(text); set({ accepted_english: split(text) }); }} />
       <Field label="Note" value={value.note} onChangeText={(note) => set({ note })} />
+      <Field label="Memory aid" value={value.mnemonic ?? ''} onChangeText={(mnemonic) => set({ mnemonic })} multiline />
       {verb ? (
         <View style={{ gap: 14 }}>
           {(Object.keys(TENSE_NAMES) as Tense[]).map((tense) => (
