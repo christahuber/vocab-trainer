@@ -37,11 +37,9 @@ export interface LookupResult {
   otherMeanings: Meaning[];
 }
 
-/** Asks the lookup-word function in Supabase, which asks Claude. */
-export async function lookUpWord(word: string, language: LookupLanguage, meaning?: string): Promise<LookupResult> {
-  const { data, error } = await supabase.functions.invoke('lookup-word', {
-    body: { word, language: language === 'auto' ? undefined : language, meaning },
-  });
+/** Calls the lookup-word function in Supabase, which asks Claude. */
+async function askClaude(body: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke('lookup-word', { body });
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const response = error.context as Response;
@@ -53,6 +51,11 @@ export async function lookUpWord(word: string, language: LookupLanguage, meaning
     }
     throw new Error("Couldn't reach the lookup. Check your connection and try again.");
   }
+  return data;
+}
+
+export async function lookUpWord(word: string, language: LookupLanguage, meaning?: string): Promise<LookupResult> {
+  const data = await askClaude({ word, language: language === 'auto' ? undefined : language, meaning });
   const content = readContent(data?.card);
   if (!content) throw new Error("Claude's answer was incomplete. Try again, or add the card by hand.");
   const others: unknown[] = Array.isArray(data.card.other_meanings) ? data.card.other_meanings : [];
@@ -60,4 +63,15 @@ export async function lookUpWord(word: string, language: LookupLanguage, meaning
     (m): m is Meaning => typeof (m as Meaning)?.english === 'string' && typeof (m as Meaning)?.german === 'string',
   );
   return { content, otherMeanings };
+}
+
+/** One memory aid per word: empty if there is no good one, null if Claude skipped the word. */
+export async function findMnemonics(words: Pick<CardContent, 'italian' | 'english' | 'german'>[]) {
+  const data = await askClaude({ words });
+  const mnemonics: unknown = data?.mnemonics;
+  if (!Array.isArray(mnemonics) || mnemonics.length !== words.length) throw new Error("Claude's answer was incomplete. Try again.");
+  return {
+    mnemonics: mnemonics.map((m) => (typeof m === 'string' ? m : null)),
+    usage: { input: Number(data.usage?.input_tokens) || 0, output: Number(data.usage?.output_tokens) || 0 },
+  };
 }

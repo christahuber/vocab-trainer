@@ -25,6 +25,7 @@ export function readContent(value: unknown): CardContent | null {
     example_it: str(value.example_it),
     example_en: str(value.example_en),
     note: str(value.note),
+    mnemonic: typeof value.mnemonic === 'string' ? value.mnemonic.trim() : null,
   };
 }
 

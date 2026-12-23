@@ -18,6 +18,8 @@ export interface CardContent {
   example_it: string;
   example_en: string;
   note: string;
+  /** Memory aid. Empty when there is no good one, null when Claude hasn't been asked yet. */
+  mnemonic: string | null;
 }
 
 interface Synced {
@@ -60,6 +62,7 @@ export function emptyContent(): CardContent {
     example_it: '',
     example_en: '',
     note: '',
+    mnemonic: null,
   };
 }
 

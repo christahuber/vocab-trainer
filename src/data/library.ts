@@ -125,6 +125,16 @@ export function createLibrary(store: LocalStore, clock: () => Date = () => new D
       if (!card) return;
       await change({ cards: [{ ...card, ...cleanContent(content), updated_at: stamp(card.updated_at), dirty: true }] });
     },
+    /** Adds Claude's memory aids, except where one was added in the meantime. */
+    async addMnemonics(found: { id: string; mnemonic: string }[]) {
+      await change({
+        cards: found.flatMap(({ id, mnemonic }) => {
+          const card = cards.get(id);
+          if (!card || card.deleted || typeof card.mnemonic === 'string') return [];
+          return [{ ...card, mnemonic, updated_at: stamp(card.updated_at), dirty: true }];
+        }),
+      });
+    },
     async deleteCard(id: string) {
       const card = cards.get(id);
       if (card) await change({ cards: [{ ...card, deleted: true, updated_at: stamp(card.updated_at), dirty: true }] });

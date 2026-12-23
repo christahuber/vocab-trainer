@@ -10,6 +10,7 @@ import { count } from '../lib/format';
 import { CardForm } from '../ui/card-form';
 import { ConjugationTable } from '../ui/conjugation';
 import { Button, Choice, Field, Heading, Panel, Row, Screen, T } from '../ui/kit';
+import { MemoryAid } from '../ui/memory-aid';
 import { useColors } from '../ui/theme';
 
 const MAX_WORDS = 20;
@@ -95,6 +96,7 @@ function DraftCard({ draft, onSave }: { draft: Draft; onSave: () => void }) {
           </View>
           {content.example_it ? <View><T word style={{ fontStyle: 'italic' }}>{content.example_it}</T><T small muted>{content.example_en}</T></View> : null}
           {content.note ? <T small>{content.note}</T> : null}
+          <MemoryAid text={content.mnemonic} />
           {content.conjugation && <ConjugationTable conjugation={content.conjugation} />}
           {draft.otherMeanings.length > 0 && (
             <View style={{ gap: 6 }}>

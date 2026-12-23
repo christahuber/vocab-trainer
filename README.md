@@ -26,6 +26,8 @@ Open the address in Safari, tap Share, then **Add to Home Screen**. Open the app
 
 **Privacy.** The Supabase address and publishable key in `src/data/config.ts` are meant to be public. The database rules let each account reach only its own rows. The Claude key is stored as a secret in Supabase, never in this repository or in the app.
 
+**Memory aids.** Claude adds one to a new card when there is a good one. Words saved without one can be filled in under Settings, which shows the cost first.
+
 ## Set up Supabase
 
 1. Run `supabase/setup.sql` in the SQL Editor.

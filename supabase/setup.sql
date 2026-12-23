@@ -32,6 +32,8 @@ create table if not exists public.cards (
   example_it       text        not null default '',
   example_en       text        not null default '',
   note             text        not null default '',
+  -- Empty when there is no good one, null when Claude hasn't been asked yet.
+  mnemonic         text,
   created_at       timestamptz not null,
   updated_at       timestamptz not null,
   deleted          boolean     not null default false,
@@ -39,6 +41,8 @@ create table if not exists public.cards (
   primary key (user_id, id),
   foreign key (user_id, deck_id) references public.decks (user_id, id) on delete cascade
 );
+
+alter table public.cards add column if not exists mnemonic text;
 
 -- One row per answer. Answers are only ever added, so practice from two
 -- devices combines without conflicts.

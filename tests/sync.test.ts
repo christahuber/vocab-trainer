@@ -169,4 +169,19 @@ describe('sync between two devices', () => {
     expect(phone.see().cards[0]!.deck_id).toBe(deck(1).id);
     expect(phone.library.raw().decks).toHaveLength(2);
   });
+
+  it('adds memory aids without touching progress or newer edits', async () => {
+    const [phone, mac] = [device(), device()];
+    await phone.library.addCards([word('cane'), word('gatto'), word('casa')]);
+    const id = (italian: string) => phone.see().cards.find((c) => c.italian === italian)!.id;
+    await phone.library.addReview(id('cane'), 'it-en', true);
+    const before = phone.see().schedules.get(id('cane'));
+    await phone.library.updateCard(id('casa'), { ...word('casa'), mnemonic: 'mine' });
+    await phone.library.addMnemonics(['cane', 'gatto', 'casa'].map((w) => ({ id: id(w), mnemonic: w === 'gatto' ? '' : 'French: chien' })));
+    await phone.sync();
+    await mac.sync();
+    const aids = Object.fromEntries(mac.see().cards.map((c) => [c.italian, c.mnemonic]));
+    expect(aids).toEqual({ cane: 'French: chien', gatto: '', casa: 'mine' });
+    expect(mac.see().schedules.get(id('cane'))).toEqual(before);
+  });
 });
