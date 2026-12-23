@@ -1,4 +1,4 @@
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { library, useLibrary, useStatus } from '../data/app';
@@ -18,15 +18,12 @@ const LANGUAGES = [
 ] as const satisfies readonly { value: LookupLanguage; label: string }[];
 
 export default function AddWords() {
-  const { deck: deckId } = useLocalSearchParams<{ deck: string }>();
-  const { decks } = useLibrary();
   const { sync } = useStatus();
   const c = useColors();
   const [text, setText] = useState('');
   const [language, setLanguage] = useState<LookupLanguage>('auto');
-  const drafts = useDrafts().filter((d) => d.deckId === deckId);
+  const drafts = useDrafts();
   useEffect(() => { void loadDrafts(); }, []);
-  if (!decks.some((d) => d.id === deckId)) return <Redirect href="/" />;
 
   const words = [...new Set(text.split('\n').map((w) => w.trim()).filter(Boolean))];
   const tooMany = words.length > MAX_WORDS;
@@ -34,12 +31,12 @@ export default function AddWords() {
   const ready = drafts.filter((d) => d.state === 'ready' && d.content && !contentProblem(d.content));
 
   async function save(list: Draft[]) {
-    await library.addCards(deckId, list.map((d) => d.content!));
+    await library.addCards(list.map((d) => d.content!));
     removeDrafts(list.map((d) => d.id));
   }
 
   return (
-    <Screen title="Add words" deckId={deckId} footer={ready.length > 1 ? (
+    <Screen title="Add words" footer={ready.length > 1 ? (
       <Button label={`Save all ${ready.length} cards`} onPress={() => void save(ready)} />
     ) : undefined}>
       <Field label="Words or phrases" value={text} onChangeText={setText} multiline autoCapitalize="none" autoCorrect={false}
@@ -50,8 +47,8 @@ export default function AddWords() {
       {sync === 'offline' && <T muted>Claude needs a connection. You can still add words by hand.</T>}
       <Row>
         <Button grow label={words.length > 1 ? `Look up ${words.length} words` : 'Look up'} disabled={!words.length || tooMany || !!tooLong}
-          onPress={() => { lookUp(deckId, words, language); setText(''); }} />
-        <Button grow kind="soft" label="Add by hand" onPress={() => router.push({ pathname: '/card', params: { deck: deckId } })} />
+          onPress={() => { lookUp(words, language); setText(''); }} />
+        <Button grow kind="soft" label="Add by hand" onPress={() => router.push('/card')} />
       </Row>
       {drafts.length > 0 && (
         <>
@@ -66,7 +63,7 @@ export default function AddWords() {
 
 function DraftCard({ draft, onSave }: { draft: Draft; onSave: () => void }) {
   const c = useColors();
-  const { cards, decks } = useLibrary();
+  const { cards } = useLibrary();
   const [editing, setEditing] = useState(false);
   const discard = <Button grow kind="plain" label="Discard" onPress={() => removeDrafts([draft.id])} />;
 
@@ -112,7 +109,7 @@ function DraftCard({ draft, onSave }: { draft: Draft; onSave: () => void }) {
           )}
         </>
       )}
-      {same && <T small color={c.close}>{`You already have "${same.italian}" in ${decks.find((d) => d.id === same.deck_id)?.name}.`}</T>}
+      {same && <T small color={c.close}>{`You already have "${same.italian}".`}</T>}
       {problem && <T small live color={c.wrong}>{problem}</T>}
       <Row>
         {discard}

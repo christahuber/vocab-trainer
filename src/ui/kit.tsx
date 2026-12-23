@@ -1,29 +1,35 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode, Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sans, serif, useColors } from './theme';
+import { useKeyboardHeight } from './use-keyboard-height';
 
-/** After a reload there is no history, so go to the deck the screen belongs to, or home. */
-export function goBack(deckId?: string) {
+/** After a reload there is no history, so go home. */
+export function goBack() {
   if (router.canGoBack()) router.back();
-  else if (deckId) router.replace({ pathname: '/deck', params: { id: deckId } });
   else router.replace('/');
 }
 
-export function Screen({ title, back = true, deckId, action, children, footer }: {
-  title: string; back?: boolean; deckId?: string; action?: ReactNode; children: ReactNode; footer?: ReactNode;
+export function Screen({ title, back = true, action, children, footer, page }: {
+  title: string; back?: boolean; action?: ReactNode; children: ReactNode; footer?: ReactNode;
+  /** Scrolls back to the top when this changes. */
+  page?: string;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  const bottom = keyboard ? 0 : insets.bottom;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [page]);
   const column: ViewStyle = { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18 };
   return (
-    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: insets.top, paddingBottom: keyboard }}>
       <View style={[column, { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 60 }]}>
         {back && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => goBack(deckId)}
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => goBack()}
             style={{ width: 44, height: 44, marginLeft: -12, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ fontSize: 32, lineHeight: 36, color: c.accent }}>‹</Text>
           </Pressable>
@@ -32,13 +38,13 @@ export function Screen({ title, back = true, deckId, action, children, footer }:
           style={{ flex: 1, fontFamily: serif, fontSize: 26, fontWeight: '600', color: c.text }}>{title}</Text>
         {action}
       </View>
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[column, { paddingTop: 6, paddingBottom: 32 + insets.bottom, gap: 16 }]}>
+      <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[column, { paddingTop: 6, paddingBottom: 32 + bottom, gap: 16 }]}>
         {children}
       </ScrollView>
       {footer && (
         <View style={{ borderTopWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
-          <View style={[column, { paddingTop: 12, paddingBottom: 12 + insets.bottom }]}>{footer}</View>
+          <View style={[column, { paddingTop: 12, paddingBottom: 12 + bottom }]}>{footer}</View>
         </View>
       )}
     </View>

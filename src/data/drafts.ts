@@ -8,7 +8,6 @@ import type { LookupLanguage, Meaning } from './supabase';
 
 export interface Draft {
   id: string;
-  deckId: string;
   word: string;
   language: LookupLanguage;
   meaning?: string;
@@ -69,9 +68,9 @@ function next() {
   }
 }
 
-export function lookUp(deckId: string, words: string[], language: LookupLanguage) {
+export function lookUp(words: string[], language: LookupLanguage) {
   const added = words.map((word): Draft => ({
-    id: `${Date.now()}-${++counter}`, deckId, word, language, state: 'looking', content: null, otherMeanings: [], error: null,
+    id: `${Date.now()}-${++counter}`, word, language, state: 'looking', content: null, otherMeanings: [], error: null,
   }));
   set([...drafts, ...added]);
   waiting.push(...added.map((d) => d.id));

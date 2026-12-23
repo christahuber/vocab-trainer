@@ -9,17 +9,15 @@ import type { Local, LocalRows, LocalStore } from './local';
 
 export interface Snapshot {
   ready: boolean;
-  /** Decks and cards that aren't deleted, in display order. */
-  decks: Deck[];
+  /** Cards that aren't deleted, newest first. */
   cards: Card[];
-  cardsByDeck: ReadonlyMap<string, Card[]>;
   schedules: ReadonlyMap<string, CardSchedule>;
   /** Changes that haven't reached the online database yet. */
   unsynced: number;
 }
 
 const EMPTY: Snapshot = {
-  ready: false, decks: [], cards: [], cardsByDeck: new Map(), schedules: new Map(), unsynced: 0,
+  ready: false, cards: [], schedules: new Map(), unsynced: 0,
 };
 
 export function createLibrary(store: LocalStore, clock: () => Date = () => new Date()) {
@@ -37,20 +35,15 @@ export function createLibrary(store: LocalStore, clock: () => Date = () => new D
       if (list) list.push(review);
       else byCard.set(review.card_id, [review]);
     }
-    const liveDecks = [...decks.values()].filter((d) => !d.deleted).sort((a, b) => a.name.localeCompare(b.name));
-    const liveDeckIds = new Set(liveDecks.map((d) => d.id));
+    const liveDeckIds = new Set([...decks.values()].filter((d) => !d.deleted).map((d) => d.id));
     const liveCards = [...cards.values()]
       .filter((c) => !c.deleted && liveDeckIds.has(c.deck_id))
       .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.italian.localeCompare(b.italian)));
-    const cardsByDeck = new Map<string, Card[]>(liveDecks.map((d) => [d.id, []]));
-    for (const card of liveCards) cardsByDeck.get(card.deck_id)!.push(card);
     let unsynced = 0;
     for (const map of [decks, cards, reviews]) for (const row of map.values()) if (row.dirty) unsynced++;
     snapshot = {
       ready: true,
-      decks: liveDecks,
       cards: liveCards,
-      cardsByDeck,
       schedules: new Map(liveCards.map((c) => [c.id, byCard.has(c.id) ? scheduleFor(byCard.get(c.id)!) : NEW_CARD])),
       unsynced,
     };
@@ -114,34 +107,23 @@ export function createLibrary(store: LocalStore, clock: () => Date = () => new D
       publish();
     },
 
-    async addDeck(name: string): Promise<string> {
-      const deck = { ...createRow(), name: name.trim() };
-      await change({ decks: [deck] });
-      return deck.id;
-    },
-    async renameDeck(id: string, name: string) {
-      const deck = decks.get(id);
-      if (deck) await change({ decks: [{ ...deck, name: name.trim(), updated_at: stamp(deck.updated_at), dirty: true }] });
-    },
-    async deleteDeck(id: string) {
-      const deck = decks.get(id);
-      if (!deck) return;
-      const inside = [...cards.values()].filter((c) => c.deck_id === id && !c.deleted);
+    /**
+     * The app shows one list. The database still files every card under a deck,
+     * so new cards go into the oldest one, which is made when there is none.
+     */
+    async addCards(contents: CardContent[]) {
+      const live = [...decks.values()].filter((d) => !d.deleted);
+      const oldest = live.sort((a, b) => (a.created_at + a.id < b.created_at + b.id ? -1 : 1))[0];
+      const deck = oldest ?? { ...createRow(), name: 'My words' };
       await change({
-        decks: [{ ...deck, deleted: true, updated_at: stamp(deck.updated_at), dirty: true }],
-        cards: inside.map((c) => ({ ...c, deleted: true, updated_at: stamp(c.updated_at), dirty: true })),
+        decks: oldest ? [] : [deck],
+        cards: contents.map((content) => ({ ...cleanContent(content), ...createRow(), deck_id: deck.id })),
       });
     },
-
-    async addCards(deckId: string, contents: CardContent[]) {
-      await change({ cards: contents.map((content) => ({ ...cleanContent(content), ...createRow(), deck_id: deckId })) });
-    },
-    async updateCard(id: string, content: CardContent, deckId?: string) {
+    async updateCard(id: string, content: CardContent) {
       const card = cards.get(id);
       if (!card) return;
-      await change({
-        cards: [{ ...card, ...cleanContent(content), deck_id: deckId ?? card.deck_id, updated_at: stamp(card.updated_at), dirty: true }],
-      });
+      await change({ cards: [{ ...card, ...cleanContent(content), updated_at: stamp(card.updated_at), dirty: true }] });
     },
     async deleteCard(id: string) {
       const card = cards.get(id);

@@ -43,11 +43,11 @@ export default function Settings() {
   }
 
   const n = plan?.counts;
-  const nothing = plan && !plan.decks.length && !plan.cards.length && !plan.reviews.length;
+  const nothing = plan && !plan.cards.length && !plan.reviews.length;
   return (
     <Screen title="Settings">
       <Heading>Backup</Heading>
-      <T muted>{`The export holds your decks, words and progress in one file. ${status.lastExport ? `Last export: ${ago(status.lastExport)}.` : 'Not exported on this device yet.'}`}</T>
+      <T muted>{`The export holds your words and progress in one file. ${status.lastExport ? `Last export: ${ago(status.lastExport)}.` : 'Not exported on this device yet.'}`}</T>
       <Row>
         <Button grow label="Export" onPress={() => void exportWords()} disabled={!cards.length} />
         <Button grow kind="soft" label="Import" onPress={() => void chooseImport()} />
@@ -56,10 +56,8 @@ export default function Settings() {
       {plan && n && (
         <Panel>
           <T bold>{nothing ? 'Everything in this file is already here.' : 'This import will'}</T>
-          {n.newDecks > 0 && <T>{`add ${count(n.newDecks, 'deck')}`}</T>}
           {n.newCards > 0 && <T>{`add ${count(n.newCards, 'word')}`}</T>}
           {n.changedCards > 0 && <T>{`replace ${count(n.changedCards, 'word')} with a newer version`}</T>}
-          {plan.decks.length > n.newDecks && <T>{`rename ${count(plan.decks.length - n.newDecks, 'deck')}`}</T>}
           {n.newReviews > 0 && <T>{`add ${count(n.newReviews, 'practice answer')}`}</T>}
           {n.skipped > 0 && <T color={c.close}>{`${count(n.skipped, 'entry', 'entries')} can't be read and will be skipped.`}</T>}
           <Row>

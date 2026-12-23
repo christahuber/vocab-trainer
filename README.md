@@ -20,6 +20,8 @@ Open the address in Safari, tap Share, then **Add to Home Screen**. Open the app
 
 **Repeating words.** The first answer of a day decides when a word comes back. A right answer waits 1, 3, 7, 14, 30 and then 60 days. A wrong one returns later in the session and again the next day.
 
+**One list.** The app shows all words together. The database and export files still group cards into decks, so that existing words keep working. The app ignores the groups and files new words under the oldest one.
+
 **Sync.** Every change is saved on the device first and sent to Supabase when there is a connection. If a card is edited on two devices, the later edit wins. Practice answers from all devices are combined.
 
 **Privacy.** The Supabase address and publishable key in `src/data/config.ts` are meant to be public. The database rules let each account reach only its own rows. The Claude key is stored as a secret in Supabase, never in this repository or in the app.
