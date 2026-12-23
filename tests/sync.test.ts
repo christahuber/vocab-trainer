@@ -51,10 +51,9 @@ const word = (italian: string, english = 'x') => ({ ...emptyContent(), italian, 
 beforeEach(() => { server = new FakeServer(); });
 
 describe('sync between two devices', () => {
-  it('shares decks, cards and progress', async () => {
+  it('shares cards and progress', async () => {
     const [phone, mac] = [device(), device()];
-    const deck = await phone.library.addDeck('Base');
-    await phone.library.addCards(deck, [word('il cane'), word('la casa')]);
+    await phone.library.addCards([word('il cane'), word('la casa')]);
     await phone.library.addReview(phone.see().cards[0]!.id, 'it-en', true);
     expect(phone.see().unsynced).toBe(4);
     await phone.sync();
@@ -68,8 +67,7 @@ describe('sync between two devices', () => {
     for (const lateFirst of [true, false]) {
       server = new FakeServer();
       const [phone, mac] = [device(), device()];
-      const deck = await phone.library.addDeck('Base');
-      await phone.library.addCards(deck, [word('cane')]);
+      await phone.library.addCards([word('cane')]);
       await phone.sync();
       await mac.sync();
       const id = phone.see().cards[0]!.id;
@@ -84,8 +82,7 @@ describe('sync between two devices', () => {
 
   it('combines practice done offline on both', async () => {
     const [phone, mac] = [device(), device()];
-    const deck = await phone.library.addDeck('Base');
-    await phone.library.addCards(deck, [word('cane')]);
+    await phone.library.addCards([word('cane')]);
     await phone.sync();
     await mac.sync();
     const id = phone.see().cards[0]!.id;
@@ -99,8 +96,7 @@ describe('sync between two devices', () => {
 
   it('passes deletions on, and restores a device that lost its data', async () => {
     const [phone, mac] = [device(), device()];
-    const deck = await phone.library.addDeck('Base');
-    await phone.library.addCards(deck, [word('cane'), word('gatto')]);
+    await phone.library.addCards([word('cane'), word('gatto')]);
     await phone.sync();
     await mac.sync();
     await mac.library.deleteCard(mac.see().cards.find((c) => c.italian === 'gatto')!.id);
@@ -115,36 +111,37 @@ describe('sync between two devices', () => {
 
   it('keeps changes through a failed sync and an app restart', async () => {
     const phone = device();
-    const deck = await phone.library.addDeck('Base');
+    await phone.library.addCards([word('cane')]);
+    const id = phone.see().cards[0]!.id;
     server.fail = true;
     await expect(phone.sync()).rejects.toThrow();
     const restarted = createLibrary(phone.store, clock);
     await restarted.load();
-    expect(restarted.getSnapshot()).toMatchObject({ unsynced: 1 });
+    expect(restarted.getSnapshot()).toMatchObject({ unsynced: 2 });
     server.fail = false;
     await syncOnce(restarted, phone.store, server);
-    expect(server.tables.decks.has(deck)).toBe(true);
+    expect(server.tables.cards.has(id)).toBe(true);
   });
 
   it('does not lose an edit made while syncing', async () => {
     const phone = device();
-    const deck = await phone.library.addDeck('Base');
+    await phone.library.addCards([word('cane', 'dog')]);
+    const id = phone.see().cards[0]!.id;
     const push = server.push.bind(server);
     server.push = async (table, rows) => {
       await push(table, rows);
-      if (table === 'decks' && rows[0].name === 'Base') await phone.library.renameDeck(deck, 'Renamed');
+      if (table === 'cards' && rows[0].english === 'dog') await phone.library.updateCard(id, word('cane', 'the dog'));
     };
     await phone.sync();
-    expect(phone.see().decks[0]!.name).toBe('Renamed');
+    expect(phone.see().cards[0]!.english).toBe('the dog');
     expect(phone.see().unsynced).toBe(1);
     await phone.sync();
-    expect(server.tables.decks.get(deck)!.name).toBe('Renamed');
+    expect(server.tables.cards.get(id)!.english).toBe('the dog');
   });
 
   it('fetches large libraries page by page', async () => {
     const [phone, mac] = [device(), device()];
-    const deck = await phone.library.addDeck('Base');
-    await phone.library.addCards(deck, Array.from({ length: 1201 }, (_, i) => word(`parola ${i}`)));
+    await phone.library.addCards(Array.from({ length: 1201 }, (_, i) => word(`parola ${i}`)));
     await phone.sync();
     await mac.sync();
     expect(mac.see().cards).toHaveLength(1201);
@@ -152,10 +149,24 @@ describe('sync between two devices', () => {
 
   it('still wins with an edit when the clock runs behind', async () => {
     const phone = device();
-    const deck = await phone.library.addDeck('Base');
-    const before = phone.see().decks[0]!.updated_at;
+    await phone.library.addCards([word('cane')]);
+    const { id, updated_at: before } = phone.see().cards[0]!;
     now -= 3600_000;
-    await phone.library.renameDeck(deck, 'Later');
-    expect(phone.see().decks[0]!.updated_at > before).toBe(true);
+    await phone.library.updateCard(id, word('cane', 'later'));
+    expect(phone.see().cards[0]!.updated_at > before).toBe(true);
+  });
+
+  it('shows words from every deck in one list and adds new ones to the oldest', async () => {
+    const phone = device();
+    const deck = (n: number) => ({
+      id: `00000000-0000-4000-8000-00000000000${n}`, name: `Deck ${n}`,
+      created_at: `2025-01-0${n}T00:00:00.000Z`, updated_at: `2025-01-0${n}T00:00:00.000Z`, deleted: false,
+    });
+    const card = (n: number) => ({ ...deck(n + 4), ...word(`parola ${n}`), deck_id: deck(n).id });
+    await phone.library.importRows({ decks: [deck(2), deck(1)], cards: [card(1), card(2)], reviews: [] });
+    await phone.library.addCards([word('nuova')]);
+    expect(phone.see().cards.map((c) => c.italian)).toEqual(['nuova', 'parola 2', 'parola 1']);
+    expect(phone.see().cards[0]!.deck_id).toBe(deck(1).id);
+    expect(phone.library.raw().decks).toHaveLength(2);
   });
 });

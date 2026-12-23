@@ -1,27 +1,21 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import { Platform, View } from 'react-native';
 import type { TextInput } from 'react-native';
-import { library, store, useLibrary } from '../data/app';
+import { library, useLibrary } from '../data/app';
 import { checkAnswer } from '../lib/answer';
 import type { Verdict } from '../lib/answer';
-import { count } from '../lib/format';
 import { isDue } from '../lib/schedule';
-import { advance, buildQueue, SESSION_SIZE } from '../lib/session';
+import { advance, buildQueue } from '../lib/session';
 import type { QueueItem } from '../lib/session';
 import type { Card, Direction, Mode } from '../lib/types';
 import { ConjugationTable } from '../ui/conjugation';
-import { Button, Choice, Field, goBack, Panel, Row, Screen, T } from '../ui/kit';
+import { Button, Field, goBack, Panel, Row, Screen, T } from '../ui/kit';
 import { useColors } from '../ui/theme';
 import { useToday } from '../ui/use-today';
 
-type Method = 'flip' | 'type';
-interface Preferences {
-  mode: Mode;
-  method: Method;
-}
-interface Session extends Preferences {
+interface Session {
   queue: QueueItem[];
   total: number;
   /** Goes up with every answer, so each question starts fresh. */
@@ -31,70 +25,43 @@ interface Session extends Preferences {
   wrong: Card[];
 }
 
-const MODES = [
-  { value: 'it-en', label: 'Italian → English/German' },
-  { value: 'en-it', label: 'English/German → Italian' },
-  { value: 'random', label: 'Random' },
-] as const satisfies readonly { value: Mode; label: string }[];
-const METHODS = [
-  { value: 'flip', label: 'Flip and mark myself' },
-  { value: 'type', label: 'Type the answer' },
-] as const satisfies readonly { value: Method; label: string }[];
-
 const hasKeyboard = Platform.OS === 'web' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
+/** A second press this soon after checking is a slip, not "next". */
+const SLIP_MS = 300;
+
 export default function Practice() {
-  const { deck: deckId } = useLocalSearchParams<{ deck?: string }>();
-  const { decks, cards, cardsByDeck, schedules } = useLibrary();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const mode: Mode = params.mode === 'en-it' || params.mode === 'random' ? params.mode : 'it-en';
+  const { cards, schedules } = useLibrary();
   const today = useToday();
-  const [preferences, setPreferences] = useState<Preferences>({ mode: 'it-en', method: 'flip' });
-  const [session, setSession] = useState<Session | null>(null);
-  useEffect(() => {
-    void store.getMeta<Preferences>('practice').then((saved) => { if (saved) setPreferences(saved); }).catch(console.error);
-  }, []);
+  const due = cards.filter((card) => isDue(schedules.get(card.id)!, today));
 
-  const pool = deckId ? cardsByDeck.get(deckId) ?? [] : cards;
-  const due = pool.filter((card) => isDue(schedules.get(card.id)!, today));
-  const deckName = decks.find((d) => d.id === deckId)?.name;
-
-  function begin() {
-    const queue = buildQueue(due.length ? due : pool, schedules, preferences.mode);
-    setSession({ ...preferences, queue, total: queue.length, step: 0, right: 0, wrong: [] });
-    void store.setMeta('practice', preferences).catch(console.error);
-  }
+  const newSession = (): Session => {
+    const queue = buildQueue(due.length ? due : cards, schedules, mode);
+    return { queue, total: queue.length, step: 0, right: 0, wrong: [] };
+  };
+  const [session, setSession] = useState(newSession);
 
   const answered = useCallback((card: Card, item: QueueItem, correct: boolean) => {
     void library.addReview(card.id, item.direction, correct).catch(console.error);
-    setSession((s) => s && {
+    setSession((s) => ({
       ...s,
-      queue: advance(s.queue, correct, s.mode),
+      queue: advance(s.queue, correct, mode),
       step: s.step + 1,
       right: s.right + (correct && !item.repeat ? 1 : 0),
       wrong: !correct && !item.repeat ? [...s.wrong, card] : s.wrong,
-    });
-  }, []);
+    }));
+  }, [mode]);
 
-  if (!session) {
-    return (
-      <Screen title={deckName ?? 'Practise'} deckId={deckId}>
-        <T muted>
-          {!pool.length ? 'There are no words to practise yet.'
-            : due.length ? `${count(due.length, 'word')} due.${due.length > SESSION_SIZE ? ` You'll get ${SESSION_SIZE} at a time.` : ''}`
-            : "Nothing is due. Extra practice won't push a word further away, but a mistake brings it back tomorrow."}
-        </T>
-        <Choice label="Show me" options={MODES} value={preferences.mode} onChange={(mode) => setPreferences({ ...preferences, mode })} />
-        <Choice label="Answer by" options={METHODS} value={preferences.method} onChange={(method) => setPreferences({ ...preferences, method })} />
-        <Button label="Start" onPress={begin} disabled={!pool.length} />
-      </Screen>
-    );
-  }
+  if (!session.total) return <Redirect href="/" />;
 
   // A card can disappear mid-session if it's deleted on the other device.
   const queue = session.queue.filter((item) => cards.some((card) => card.id === item.cardId));
   const item = queue[0];
   if (!item) {
     return (
-      <Screen title="Done" deckId={deckId}>
+      <Screen title="Done">
         <Panel tone="accent">
           <T word style={{ fontSize: 24, lineHeight: 32 }}>{`${session.right} of ${session.total} right first time`}</T>
         </Panel>
@@ -104,92 +71,112 @@ export default function Practice() {
             {session.wrong.map((card) => <T key={card.id}>{`${card.italian} · ${card.english}`}</T>)}
           </Panel>
         )}
-        {due.length > 0 && <Button label={`Keep going (${due.length} left)`} onPress={begin} />}
-        <Button kind={due.length ? 'soft' : 'main'} label="Finish" onPress={() => goBack(deckId)} />
+        {due.length > 0 && <Button label={`Keep going (${due.length} left)`} onPress={() => setSession(newSession())} />}
+        <Button kind={due.length ? 'soft' : 'main'} label="Finish" onPress={() => goBack()} />
       </Screen>
     );
   }
   const card = cards.find((entry) => entry.id === item.cardId)!;
-  return (
-    <Question key={session.step} card={card} item={item} method={session.method}
-      left={queue.length} onAnswer={answered} />
-  );
+  return <Question id={`${session.step} ${card.id}`} card={card} item={item} left={queue.length} onAnswer={answered} />;
 }
 
-function Question({ card, item, method, left, onAnswer }: {
-  card: Card; item: QueueItem; method: Method; left: number; onAnswer: (card: Card, item: QueueItem, correct: boolean) => void;
+interface Progress {
+  id: string;
+  typed: string;
+  /** Asking, checked by the app, or shown so the person marks it. */
+  phase: 'ask' | 'checked' | 'shown';
+  verdict: Verdict | null;
+  correct: boolean;
+}
+
+/**
+ * One question. This component and its text box stay in place from one question
+ * to the next, because an iPhone closes the keyboard when the box goes away.
+ */
+function Question({ id, card, item, left, onAnswer }: {
+  id: string; card: Card; item: QueueItem; left: number; onAnswer: (card: Card, item: QueueItem, correct: boolean) => void;
 }) {
-  const c = useColors();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const [typed, setTyped] = useState('');
-  const [open, setOpen] = useState(false);
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const [correct, setCorrect] = useState(false);
+  const fresh: Progress = { id, typed: '', phase: 'ask', verdict: null, correct: false };
+  const [saved, setSaved] = useState(fresh);
+  const { typed, phase, verdict, correct } = saved.id === id ? saved : fresh;
+  const update = (change: Partial<Progress>) => setSaved((s) => ({ ...(s.id === id ? s : fresh), ...change }));
+  const answeredId = useRef('');
+  const checkedAt = useRef(0);
 
   // Leaving after the app has marked an answer still counts it.
-  const answeredAlready = useRef(false);
   const leave = useRef(() => {});
-  leave.current = () => { if (verdict && !answeredAlready.current) onAnswer(card, item, correct); };
+  leave.current = () => { if (phase === 'checked' && answeredId.current !== id) onAnswer(card, item, correct); };
   useEffect(() => () => leave.current(), []);
-  useEffect(() => { if (method === 'type') input.current?.focus(); }, [method]);
+  useEffect(() => { if (hasKeyboard) input.current?.focus(); }, [id]);
 
   function answer(result: boolean) {
-    if (answeredAlready.current) return;
-    answeredAlready.current = true;
+    if (answeredId.current === id) return;
+    answeredId.current = id;
     onAnswer(card, item, result);
   }
   function check() {
     const result = checkAnswer(typed, card, item.direction);
-    setVerdict(result);
-    setCorrect(result.result !== 'wrong');
-    setOpen(true);
+    checkedAt.current = Date.now();
+    update({ phase: 'checked', verdict: result, correct: result.result !== 'wrong' });
   }
+  function show() {
+    input.current?.blur();
+    update({ phase: 'shown' });
+  }
+  function next() {
+    if (Date.now() - checkedAt.current >= SLIP_MS) answer(correct);
+  }
+  /** Go on the iPhone keyboard and Enter on a MacBook. */
+  function submit() {
+    if (phase === 'checked') next();
+    else if (typed.trim()) check();
+    else show();
+  }
+  /** Buttons take the focus, which would close the phone's keyboard. */
+  const keepTyping = (action: () => void) => () => { action(); input.current?.focus(); };
 
   useKeys((key) => {
-    if (!open) {
-      if (method === 'flip' && (key === ' ' || key === 'Enter')) setOpen(true);
-      return;
-    }
-    if (method === 'type') {
-      if (key === 'Enter') answer(correct);
+    if (phase === 'ask') {
+      if (key === ' ' || key === 'Enter') submit();
+    } else if (phase === 'checked') {
+      if (key === 'Enter') next();
     } else if (key === '1') answer(false);
     else if (key === '2') answer(true);
   });
 
-  const footer = !open
-    ? method === 'flip' ? <Button label="Show answer" onPress={() => setOpen(true)} /> : undefined
-    : method === 'flip'
-      ? <Row><Button grow kind="wrong" label="Wrong" onPress={() => answer(false)} /><Button grow kind="right" label="Right" onPress={() => answer(true)} /></Row>
-      : (
-        <Row>
-          <Button grow kind="soft" label={correct ? 'Count as wrong' : 'Count as right'} onPress={() => setCorrect(!correct)} />
-          <Button grow label="Next" onPress={() => answer(correct)} />
-        </Row>
-      );
+  const footer = phase === 'shown' ? (
+    <Row><Button grow kind="wrong" label="Wrong" onPress={() => answer(false)} /><Button grow kind="right" label="Right" onPress={() => answer(true)} /></Row>
+  ) : phase === 'checked' ? (
+    <Row>
+      <Button grow kind="soft" label={correct ? 'Count as wrong' : 'Count as right'} onPress={keepTyping(() => update({ correct: !correct }))} />
+      <Button grow label="Next" onPress={keepTyping(() => answer(correct))} />
+    </Row>
+  ) : undefined;
 
   return (
-    <Screen title={`${left} left`} footer={footer} action={<Button kind="plain" label="Edit" onPress={() => router.push({ pathname: '/card', params: { id: card.id } })} />}>
+    <Screen title={`${left} left`} page={id} footer={footer} action={<Button kind="plain" label="Edit" onPress={() => router.push({ pathname: '/card', params: { id: card.id } })} />}>
       <Panel style={{ paddingVertical: 28, alignItems: 'center' }}>
         <Face card={card} direction={item.direction} />
       </Panel>
-      {!open && method === 'type' && (
-        <>
-          <Field ref={input} label={item.direction === 'en-it' ? 'In Italian' : 'In English'} value={typed} onChangeText={setTyped}
-            onSubmitEditing={check} submitBehavior="submit" autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="off"
-            lang={item.direction === 'en-it' ? 'it' : 'en'} />
-          <Button label={typed.trim() ? 'Check' : "I don't know"} onPress={check} />
-        </>
+      {phase !== 'shown' && (
+        <Field ref={input} label={phase === 'checked' ? 'You typed' : item.direction === 'en-it' ? 'Type it in Italian' : 'Type it in English'}
+          value={typed} onChangeText={(text) => { if (phase === 'ask') update({ typed: text }); }}
+          onSubmitEditing={(event) => { if (!(event.nativeEvent as { repeat?: boolean }).repeat) submit(); }}
+          blurOnSubmit={false} enterKeyHint="go" autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="off"
+          lang={item.direction === 'en-it' ? 'it' : 'en'} />
       )}
-      {open && (
-        <>
-          {verdict && <VerdictNote verdict={verdict} typed={typed} correct={correct} />}
-          <Answer card={card} direction={item.direction} />
-        </>
+      {phase === 'ask' && (
+        <Row>
+          <Button grow kind="soft" label="Show answer" onPress={show} />
+          <Button grow label="Check" onPress={keepTyping(check)} disabled={!typed.trim()} />
+        </Row>
       )}
-      {hasKeyboard && open && method === 'flip' && <T small muted>On a keyboard: 1 for wrong, 2 for right.</T>}
+      {phase === 'checked' && verdict && <VerdictNote verdict={verdict} correct={correct} />}
+      {phase !== 'ask' && <Answer card={card} direction={item.direction} />}
+      {hasKeyboard && phase === 'shown' && <T small muted>On a keyboard: 1 for wrong, 2 for right.</T>}
     </Screen>
   );
-
 }
 
 function Face({ card, direction }: { card: Card; direction: Direction }) {
@@ -221,7 +208,7 @@ function Answer({ card, direction }: { card: Card; direction: Direction }) {
   );
 }
 
-function VerdictNote({ verdict, typed, correct }: { verdict: Verdict; typed: string; correct: boolean }) {
+function VerdictNote({ verdict, correct }: { verdict: Verdict; correct: boolean }) {
   const c = useColors();
   const tone = !correct ? 'wrong' : verdict.result === 'close' ? 'close' : 'right';
   const overruled = correct !== (verdict.result !== 'wrong');
@@ -230,7 +217,7 @@ function VerdictNote({ verdict, typed, correct }: { verdict: Verdict; typed: str
   return (
     <Panel tone={tone} style={{ gap: 4 }}>
       <T bold live color={c[tone]}>{title}</T>
-      {typed.trim() && verdict.result !== 'right' ? <T>{`You typed "${typed.trim()}". The full form is "${verdict.expected}".`}</T> : null}
+      {verdict.result !== 'right' ? <T>{`The correct form is "${verdict.expected}".`}</T> : null}
       {verdict.result === 'wrong' && verdict.german && !correct ? <T small>That's the German. The app checks the English.</T> : null}
     </Panel>
   );
